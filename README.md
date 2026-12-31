@@ -4,8 +4,8 @@
 
 No subscriptions. No accounts. No Electron bloat. No ads or tracking. All audio processing happens 100% locally on your device.
 
-[![CI](https://github.com/devzaneai/guitarshark/actions/workflows/ci.yml/badge.svg)](https://github.com/devzaneai/guitarshark/actions/workflows/ci.yml)
-[![Release](https://github.com/devzaneai/guitarshark/actions/workflows/release.yml/badge.svg)](https://github.com/devzaneai/guitarshark/actions/workflows/release.yml)
+[![CI](https://github.com/sourthumbs/guitarshark/actions/workflows/ci.yml/badge.svg)](https://github.com/sourthumbs/guitarshark/actions/workflows/ci.yml)
+[![Release](https://github.com/sourthumbs/guitarshark/actions/workflows/release.yml/badge.svg)](https://github.com/sourthumbs/guitarshark/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00BFA5.svg)](LICENSE)
 
 ---
@@ -25,7 +25,7 @@ Too many guitar tuners lock basic tools behind weekly subscriptions or ship a 20
   - Built with **Tauri v2 + Rust** and a **zero-dependency** HTML/CSS/JS frontend (`web/`)
   - Zero runtime npm packages, zero telemetry, tiny disk and RAM footprint (typically ~6–12 MB depending on platform)
 - **Truly Multiplatform:**
-  - **macOS** (Apple Silicon & Intel `.dmg`), **Windows** (`.msi` / `.exe`), and **Linux** (`.AppImage` / `.deb`) via GitHub Releases
+  - **macOS** (Apple Silicon & Intel `.dmg`), **Windows** (`.msi` / `.exe`), and **Linux** (`x86_64` & `ARM64` `.AppImage` / `.deb`) via GitHub Releases
   - **Offline Browser / Mobile PWA:** The exact same `web/` directory runs standalone in any modern browser with a Web Audio YIN fallback (and offline Service Worker)
   - Also available on the web at **[guitarshark.app](https://guitarshark.app)** and free on **[iOS](https://apps.apple.com/us/app/guitar-shark/id6759801285)**
 
@@ -36,24 +36,23 @@ Too many guitar tuners lock basic tools behind weekly subscriptions or ship a 20
 | Key | Tool | What It Does |
 | --- | --- | --- |
 | `1` | **Pro Tuner** | Real-time chromatic & preset tuner, precision needle cents gauge, A4 calibration, hardware input picker, plucked reference tones |
-| `2` | **Metronome & Speed Trainer** | Sample-accurate lookahead Web Audio clock, 8 time signatures (`2/4`–`11/8`), subdivisions, tap tempo, and automatic phrase-based BPM ramping |
+| `2` | **Metronome & Speed Trainer** | Hardware sample-accurate native Rust audio clock (Web Audio fallback in browser), 8 time signatures (`2/4`–`11/8`), subdivisions, tap tempo, and automatic phrase-based BPM ramping |
 | `3` | **Capo & Transpose** | Recommends the easiest open-chord capo fret for any progression, with clickable diagrams + full chord-sheet transposer |
 | `4` | **Chord Library** | 120 playable chord diagrams across all 12 roots — click any diagram to hear it strummed |
 | `5` | **Scale Fretboard** | Interactive 15-fret scale map (Pentatonic, Blues, Major, Natural Minor, Dorian, Mixolydian, Harmonic Minor, Lydian) — click any note to hear it |
-| `6` | **Circle & Nashville** | Interactive Circle of Fifths, diatonic chord cards, and instant Nashville Number System conversion |
 
-**Keyboard shortcuts:** `Space` starts/stops the active tuner or metronome · `1`–`6` switches tools.
+**Keyboard shortcuts:** `Space` starts/stops the active tuner or metronome · `1`–`5` switches tools.
 
 ---
 
 ## Download & Install
 
 ### Desktop App (macOS, Windows, Linux)
-Download the latest pre-built installer from **[GitHub Releases](https://github.com/devzaneai/guitarshark/releases)**:
+Download the latest pre-built installer from **[GitHub Releases](https://github.com/sourthumbs/guitarshark/releases)**:
 
 - **macOS:** `.dmg` (Apple Silicon `aarch64` or Intel `x86_64`)
 - **Windows:** `.msi` or `.exe` installer
-- **Linux:** `.AppImage` or `.deb`
+- **Linux:** `.AppImage` or `.deb` (`x86_64` and `ARM64`)
 
 ### Browser / Offline PWA (Zero Install)
 Serve the `web/` folder locally (microphone access requires `localhost` or HTTPS):
@@ -79,7 +78,7 @@ python3 -m http.server 8080 --directory web
 ### Run & Build
 
 ```bash
-git clone https://github.com/devzaneai/guitarshark.git
+git clone https://github.com/sourthumbs/guitarshark.git
 cd guitarshark
 
 # Run unit tests (Rust YIN DSP + JS Music Theory)
@@ -104,7 +103,8 @@ guitarshark/
 │   ├── src/
 │   │   ├── dsp.rs          # Pure-Rust YIN pitch detector (27–2200 Hz) + median/EMA smoother + tests
 │   │   ├── audio.rs        # Real-time cpal audio capture & hardware device enumeration
-│   │   ├── lib.rs          # Tauri IPC commands (list_audio_devices, start_tuner, set_tuner_range, stop_tuner)
+│   │   ├── synth.rs        # Native cpal hardware-accurate metronome + acoustic plucked-string synth
+│   │   ├── lib.rs          # Tauri IPC commands (tuner, metronome, plucked audio synth)
 │   │   └── main.rs         # Desktop entry point
 │   ├── capabilities/       # Tauri v2 least-privilege permissions
 │   ├── icons/              # macOS .icns, Windows .ico, PNG app icons

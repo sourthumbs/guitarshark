@@ -364,9 +364,12 @@
       osc.stop(time + 0.055);
     }
 
-    start() {
+    async start() {
       if (this.running) return;
       const ctx = getAudioCtx();
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
       this.running = true;
       if (this.speedTrainer) {
         this.bpm = this.startBpm;

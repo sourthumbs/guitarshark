@@ -1,10 +1,10 @@
 [package]
 name = "guitarshark"
-version = "1.0.0"
+version = "1.0.1"
 description = "Free, lightweight, multiplatform guitar tuner and musician practice toolkit"
 authors = ["Zane Benton <zane@devzane.ai>"]
 license = "MIT"
-repository = "https://github.com/devzaneai/guitarshark"
+repository = "https://github.com/sourthumbs/guitarshark"
 edition = "2021"
 
 [lib]

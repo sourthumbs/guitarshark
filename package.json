@@ -1,6 +1,6 @@
 {
   "name": "guitarshark",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Free, lightweight, multiplatform guitar tuner and practice toolkit (Tauri v2 + Rust cpal YIN DSP + PWA)",
   "scripts": {

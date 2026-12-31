@@ -6,6 +6,26 @@
   const A = window.GuitarSharkAudio;
   const TAURI = window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__ : null;
 
+  function playPluck(freq, durationSec = 1.5, gain = 0.28) {
+    if (TAURI) {
+      TAURI.core.invoke("play_pluck", { freq, durationSec, gain }).catch(() => {
+        A.playPluck(freq, durationSec, gain);
+      });
+    } else {
+      A.playPluck(freq, durationSec, gain);
+    }
+  }
+
+  function playChord(frequencies, durationSec = 1.8) {
+    if (TAURI) {
+      TAURI.core.invoke("play_chord", { frequencies, durationSec }).catch(() => {
+        A.playChord(frequencies, durationSec);
+      });
+    } else {
+      A.playChord(frequencies, durationSec);
+    }
+  }
+
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
     if (attrs) {
@@ -223,7 +243,7 @@
           title: `Hear ${st.name} (${f.toFixed(1)} Hz) & toggle target lock`,
           onClick: () => {
             lockedIdx = lockedIdx === idx ? null : idx;
-            A.playPluck(f, 1.5, 0.24);
+            playPluck(f, 1.5, 0.26);
             highlightStrings(lockedIdx);
           },
         }, el("strong", {}, st.name), el("span", {}, `${f.toFixed(1)} Hz`)));
@@ -412,12 +432,45 @@
       }
     }
 
-    const engine = new A.MetronomeEngine(({ beatIndex, bpm: live, barInPhrase, phrase }) => {
+    let metroRunning = false;
+    let unlistenBeat = null;
+
+    function currentMetroConfig() {
+      startBpm = Number(sIn.value) || 70;
+      targetBpm = Number(tIn.value) || 115;
+      stepBpm = Number(stIn.value) || 5;
+      barsPerPhrase = Number(bIn.value) || 4;
+      return {
+        bpm,
+        beatsPerBar: beatsOf(sig),
+        subdivision,
+        sound,
+        speedTrainer,
+        startBpm,
+        targetBpm,
+        stepBpm,
+        barsPerPhrase,
+      };
+    }
+
+    function onBeat({ beatIndex, bpm: live, barInPhrase, phrase }) {
       bpm = live;
       bpmEl.textContent = String(live);
+      slider.value = String(live);
       renderDots(beatIndex);
       if (speedTrainer) statusEl.textContent = `Phrase ${phrase} · Bar ${barInPhrase}/${barsPerPhrase} · ${live} → ${targetBpm} BPM`;
-    });
+    }
+
+    const engine = new A.MetronomeEngine(onBeat);
+
+    function syncMetroConfig() {
+      const cfg = currentMetroConfig();
+      if (TAURI) {
+        if (metroRunning) TAURI.core.invoke("configure_metronome", { config: cfg }).catch(() => {});
+      } else {
+        engine.configure(cfg);
+      }
+    }
 
     const startBtn = el("button", { type: "button", class: "btn btn-primary" }, "Start Metronome");
     const slider = el("input", {
@@ -427,7 +480,7 @@
         bpm = Number(e.target.value);
         localStorage.setItem("gs_bpm", String(bpm));
         bpmEl.textContent = String(bpm);
-        engine.configure({ bpm });
+        syncMetroConfig();
       },
     });
 
@@ -449,27 +502,53 @@
       steadyPill.classList.toggle("active", !tr);
       trainerPill.classList.toggle("active", tr);
       trainerBox.style.display = tr ? "grid" : "none";
-      if (!engine.running) statusEl.textContent = tr ? `Speed Trainer: ${sIn.value} → ${tIn.value} BPM (+${stIn.value} every ${bIn.value} bars)` : "Steady Metronome";
+      if (!metroRunning) {
+        startBtn.textContent = tr ? "Start Speed Trainer" : "Start Metronome";
+        statusEl.textContent = tr ? `Speed Trainer: ${sIn.value} → ${tIn.value} BPM (+${stIn.value} every ${bIn.value} bars)` : "Steady Metronome";
+      } else {
+        syncMetroConfig();
+      }
     }
     steadyPill.onclick = () => setMode(false);
     trainerPill.onclick = () => setMode(true);
 
-    function toggleMetro() {
-      if (engine.running) {
-        engine.stop();
-        startBtn.textContent = speedTrainer ? "Start Speed Trainer" : "Start Metronome";
-        startBtn.className = "btn btn-primary";
-        renderDots(-1);
+    async function stopMetro() {
+      metroRunning = false;
+      if (TAURI) {
+        if (unlistenBeat) { unlistenBeat(); unlistenBeat = null; }
+        await TAURI.core.invoke("stop_metronome").catch(() => {});
       } else {
-        startBpm = Number(sIn.value) || 70;
-        targetBpm = Number(tIn.value) || 115;
-        stepBpm = Number(stIn.value) || 5;
-        barsPerPhrase = Number(bIn.value) || 4;
-        engine.configure({ bpm, beatsPerBar: beatsOf(sig), subdivision, sound, speedTrainer, startBpm, targetBpm, stepBpm, barsPerPhrase });
-        engine.start();
+        engine.stop();
+      }
+      startBtn.textContent = speedTrainer ? "Start Speed Trainer" : "Start Metronome";
+      startBtn.className = "btn btn-primary";
+      renderDots(-1);
+    }
+
+    async function startMetro() {
+      const cfg = currentMetroConfig();
+      try {
+        if (TAURI) {
+          if (unlistenBeat) { unlistenBeat(); unlistenBeat = null; }
+          unlistenBeat = await TAURI.event.listen("metronome:beat", (ev) => onBeat(ev.payload));
+          await TAURI.core.invoke("start_metronome", { config: cfg });
+        } else {
+          engine.configure(cfg);
+          await engine.start();
+        }
+        metroRunning = true;
         startBtn.textContent = "Stop";
         startBtn.className = "btn btn-danger";
+      } catch (err) {
+        await stopMetro();
+        statusEl.textContent = `Could not start audio output: ${err}`;
+        toast(`Audio output error: ${err}`);
       }
+    }
+
+    function toggleMetro() {
+      if (metroRunning) stopMetro();
+      else startMetro();
     }
     toggleMetroFn = toggleMetro;
     startBtn.onclick = toggleMetro;
@@ -487,24 +566,58 @@
           bpm = Math.max(30, Math.min(300, Math.round(60000 / (sum / (taps.length - 1)))));
           bpmEl.textContent = String(bpm);
           slider.value = String(bpm);
-          engine.configure({ bpm });
+          syncMetroConfig();
         }
       },
     }, "Tap Tempo");
 
+    const sigRow = el("div", { class: "row" });
+    const subRow = el("div", { class: "row" });
+    const sndRow = el("div", { class: "row" });
+
+    function renderMetroControls() {
+      sigRow.innerHTML = "";
+      ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "11/8"].forEach((s) => {
+        sigRow.append(el("button", {
+          type: "button",
+          class: "pill" + (s === sig ? " active" : ""),
+          onClick: () => { sig = s; syncMetroConfig(); renderMetroControls(); renderDots(-1); },
+        }, s));
+      });
+
+      subRow.innerHTML = "";
+      [[1, "Quarter"], [2, "Eighth"], [3, "Triplets"], [4, "Sixteenth"]].forEach(([val, lbl]) => {
+        subRow.append(el("button", {
+          type: "button",
+          class: "pill" + (val === subdivision ? " active" : ""),
+          onClick: () => { subdivision = val; syncMetroConfig(); renderMetroControls(); },
+        }, lbl));
+      });
+
+      sndRow.innerHTML = "";
+      [["woodblock", "Woodblock"], ["cowbell", "Cowbell"], ["click", "Digital Click"]].forEach(([val, lbl]) => {
+        sndRow.append(el("button", {
+          type: "button",
+          class: "pill" + (val === sound ? " active" : ""),
+          onClick: () => { sound = val; syncMetroConfig(); renderMetroControls(); },
+        }, lbl));
+      });
+    }
+
+    renderMetroControls();
     renderDots(-1);
     root.append(
       el("h1", {}, "Metronome & Speed Trainer"),
-      el("p", { class: "subtitle" }, "Sample-accurate Web Audio click clock with 8 time signatures, subdivisions, tap tempo, and automatic speed ramping."),
+      el("p", { class: "subtitle" }, TAURI ? "Hardware sample-accurate native Rust audio clock with 8 time signatures, subdivisions, tap tempo, and automatic speed ramping." : "Sample-accurate Web Audio click clock with 8 time signatures, subdivisions, tap tempo, and automatic speed ramping."),
       el("div", { class: "card" },
         el("div", { class: "row", style: "justify-content:center;margin-bottom:14px" }, steadyPill, trainerPill),
         el("div", { style: "text-align:center" }, bpmEl, dotsEl, statusEl),
         slider,
         el("div", { class: "row", style: "justify-content:center;margin-bottom:16px" }, startBtn, tapBtn),
-        el("div", { class: "grid-3" },
-          el("div", {}, el("label", { class: "label" }, "Time Signature"), el("select", { class: "select", onChange: (e) => { sig = e.target.value; engine.configure({ beatsPerBar: beatsOf(sig) }); renderDots(-1); } }, ...["2/4","3/4","4/4","5/4","6/8","7/8","9/8","11/8"].map((s) => el("option", { value: s, selected: s === sig ? "selected" : null }, s)))),
-          el("div", {}, el("label", { class: "label" }, "Subdivision"), el("select", { class: "select", onChange: (e) => { subdivision = Number(e.target.value); engine.configure({ subdivision }); } }, el("option", { value: "1" }, "Quarter"), el("option", { value: "2" }, "Eighth"), el("option", { value: "3" }, "Triplets"), el("option", { value: "4" }, "Sixteenth"))),
-          el("div", {}, el("label", { class: "label" }, "Sound"), el("select", { class: "select", onChange: (e) => { sound = e.target.value; engine.configure({ sound }); } }, el("option", { value: "woodblock" }, "Woodblock"), el("option", { value: "cowbell" }, "Cowbell"), el("option", { value: "click" }, "Digital Click")))
+        el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+          el("div", {}, el("label", { class: "label" }, "Time Signature"), sigRow),
+          el("div", {}, el("label", { class: "label" }, "Subdivision"), subRow),
+          el("div", {}, el("label", { class: "label" }, "Sound"), sndRow)
         ),
         trainerBox
       )
@@ -539,7 +652,7 @@
         seen.add(s.shape);
         const p = T.parseChordSymbol(s.shape);
         const v = p && T.getChordVoicing(p.rootName, p.quality);
-        if (v) diagGrid.append(el("div", { class: "chord-card", html: renderChordSVG(v.name, v.frets), onClick: () => A.playChord(T.voicingToFrequencies(v.frets)) }));
+        if (v) diagGrid.append(el("div", { class: "chord-card", html: renderChordSVG(v.name, v.frets), onClick: () => playChord(T.voicingToFrequencies(v.frets)) }));
       });
     }
     capoInput.oninput = renderCapo;
@@ -593,7 +706,7 @@
       grid.innerHTML = "";
       qualities.forEach((q) => {
         const v = T.getChordVoicing(selRoot, q);
-        if (v) grid.append(el("div", { class: "chord-card", html: renderChordSVG(v.name, v.frets), onClick: () => A.playChord(T.voicingToFrequencies(v.frets)) }));
+        if (v) grid.append(el("div", { class: "chord-card", html: renderChordSVG(v.name, v.frets), onClick: () => playChord(T.voicingToFrequencies(v.frets)) }));
       });
     }
     root.append(el("h1", {}, "Chord Library"), el("p", { class: "subtitle" }, "120 playable chord diagrams across all 12 roots — click any diagram to hear it strummed."), el("div", { class: "card" }, rootRow, grid));
@@ -611,7 +724,7 @@
       const node = e.target && e.target.closest ? e.target.closest("[data-freq]") : null;
       if (!node) return;
       const freq = Number(node.getAttribute("data-freq"));
-      if (Number.isFinite(freq) && freq > 0) A.playPluck(freq, 1.2, 0.22);
+      if (Number.isFinite(freq) && freq > 0) playPluck(freq, 1.2, 0.24);
     });
 
     function render() {
@@ -655,38 +768,8 @@
     render();
   }
 
-  // 6. CIRCLE OF FIFTHS + NASHVILLE NUMBERS PANEL
-  function buildTheoryPanel(root) {
-    let activeKey = "G";
-    const keyRow = el("div", { class: "row", style: "margin-bottom:14px" });
-    const nashInput = el("input", { class: "input", value: "G D Em C", placeholder: "Enter chords in key..." });
-    const nashOut = el("div", { class: "code-out", style: "font-size:1.3rem;font-weight:800;text-align:center;color:var(--teal);margin:12px 0" });
-    const diatonicGrid = el("div", { class: "grid-4" });
-
-    function render() {
-      keyRow.innerHTML = "";
-      T.CIRCLE_OF_FIFTHS.forEach((c) => keyRow.append(el("button", { type: "button", class: "pill" + (c.key === activeKey ? " active" : ""), onClick: () => { activeKey = c.key; render(); } }, `${c.key} / ${c.relMinor}`)));
-      nashOut.textContent = T.chordsToNashville(nashInput.value, activeKey);
-      diatonicGrid.innerHTML = "";
-      T.getDiatonicChords(activeKey).forEach((d) => {
-        const v = T.getChordVoicing(d.root, d.quality);
-        diatonicGrid.append(el("div", { class: "capo-box", style: "cursor:pointer;text-align:center", onClick: () => { if (v) A.playChord(T.voicingToFrequencies(v.frets)); } },
-          el("span", { class: "label" }, `${d.roman} · #${d.nashville}`),
-          el("strong", { style: "font-size:1.35rem" }, d.chord)
-        ));
-      });
-    }
-    nashInput.oninput = render;
-    root.append(
-      el("h1", {}, "Circle of Fifths & Nashville Numbers"),
-      el("p", { class: "subtitle" }, "Explore key signatures, diatonic chords, and instant Nashville Number translations."),
-      el("div", { class: "card" }, keyRow, el("label", { class: "label" }, "Convert Chords to Nashville Numbers"), nashInput, nashOut, diatonicGrid)
-    );
-    render();
-  }
-
   // Navigation & Keyboard Shortcuts
-  const tabs = ["tuner", "metronome", "capo", "chords", "scales", "theory"];
+  const tabs = ["tuner", "metronome", "capo", "chords", "scales"];
   function switchTab(name) {
     activeTab = name;
     document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
@@ -699,7 +782,6 @@
     buildCapoPanel(document.getElementById("panel-capo"));
     buildChordsPanel(document.getElementById("panel-chords"));
     buildScalesPanel(document.getElementById("panel-scales"));
-    buildTheoryPanel(document.getElementById("panel-theory"));
 
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -712,7 +794,7 @@
         e.preventDefault();
         if (activeTab === "tuner" && toggleTunerFn) toggleTunerFn();
         else if (activeTab === "metronome" && toggleMetroFn) toggleMetroFn();
-      } else if (e.key >= "1" && e.key <= "6") {
+      } else if (e.key >= "1" && e.key <= "5") {
         const idx = Number(e.key) - 1;
         if (tabs[idx]) switchTab(tabs[idx]);
       }
