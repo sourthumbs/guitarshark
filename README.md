@@ -133,4 +133,4 @@ guitarshark/
 
 ---
 
-*Built by [Zane Benton](https://devzane.ai) in Boerne, TX — born alongside the acoustic guitar community at [Hearts' Home Acoustics](https://www.heartshomeacoustics.com/).*
+*Built by [Zane Benton](https://devzane.ai) alongside the guitar experts at [Hearts' Home Acoustics](https://www.heartshomeacoustics.com/) in Boerne, TX.*
