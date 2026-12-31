@@ -1,0 +1,140 @@
+name: Release Multiplatform Binaries
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify Versions & Tests
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate version alignment across package.json, Cargo.toml, tauri.conf.json
+        id: ver
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const tauri = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).version;
+            const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8").match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+            if (!pkg || pkg !== tauri || pkg !== cargo) {
+              console.error("Version mismatch:", { pkg, tauri, cargo });
+              process.exit(1);
+            }
+            const refName = process.env.GITHUB_REF_NAME || "";
+            if (process.env.GITHUB_REF_TYPE === "tag" && refName !== `v${pkg}`) {
+              console.error(`Tag ${refName} does not match manifest version v${pkg}`);
+              process.exit(1);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${pkg}\ntag=v${pkg}\n`);
+          '
+
+      - name: Run JS Music Theory & YIN DSP test suite
+        run: node tests/music-theory.test.mjs
+
+  publish-tauri:
+    name: Build (${{ matrix.label }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS Apple Silicon (aarch64)
+            platform: macos-latest
+            rust_target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin --bundles dmg"
+          - label: macOS Intel (x86_64)
+            platform: macos-latest
+            rust_target: x86_64-apple-darwin
+            args: "--target x86_64-apple-darwin --bundles dmg"
+          - label: Linux (x86_64 AppImage & deb)
+            platform: ubuntu-22.04
+            rust_target: ""
+            args: "--bundles appimage,deb"
+          - label: Windows (x86_64 msi & exe)
+            platform: windows-latest
+            rust_target: ""
+            args: "--bundles msi,nsis"
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Install Linux Tauri + ALSA dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libasound2-dev \
+            pkg-config
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Run Rust DSP unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Install Tauri CLI
+        run: npm ci --no-audit --no-fund
+
+      - name: Build and upload draft release artifacts
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ needs.verify.outputs.tag }}
+          releaseName: "Guitar Shark ${{ needs.verify.outputs.tag }}"
+          releaseBody: |
+            Free, lightweight, multiplatform guitar tuner and musician practice toolkit (Rust YIN DSP + Tauri v2).
+
+            ### Downloads
+            - **macOS (Apple Silicon):** `*_aarch64.dmg`
+            - **macOS (Intel):** `*_x64.dmg`
+            - **Windows:** `*_x64-setup.exe` or `*_x64_en-US.msi`
+            - **Linux:** `*.AppImage` or `*.deb`
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+  publish-release:
+    name: Publish Verified Release
+    needs: [verify, publish-tauri]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish draft release after all 4 targets succeed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit "${{ needs.verify.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --draft=false

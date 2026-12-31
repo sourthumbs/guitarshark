@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Guitar Shark — Free Open-Source Tuner &amp; Practice Tools</title>
+  <meta name="description" content="Lightweight, free, multiplatform chromatic tuner, metronome, speed trainer, capo calculator, chords, scales, and music theory toolkit." />
+  <meta name="theme-color" content="#080F1A" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Tools">
+      <div class="brand">
+        <img src="./icon.png" alt="Guitar Shark" width="36" height="36" />
+        <div>
+          <div class="brand-name">Guitar Shark</div>
+          <div class="brand-sub" id="engine-badge">Open Source · Free</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button type="button" class="nav-item active" data-tab="tuner">
+          <span class="nav-key">1</span><span>Pro Tuner</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="metronome">
+          <span class="nav-key">2</span><span>Metronome &amp; Speed</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="capo">
+          <span class="nav-key">3</span><span>Capo &amp; Transpose</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="chords">
+          <span class="nav-key">4</span><span>Chord Library</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="scales">
+          <span class="nav-key">5</span><span>Scale Fretboard</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="theory">
+          <span class="nav-key">6</span><span>Circle &amp; Nashville</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="mic-live-pill" style="display:none;align-items:center;gap:6px;margin-bottom:10px;padding:6px 10px;border-radius:999px;border:1px solid rgba(0,191,165,0.45);background:rgba(0,191,165,0.14);color:#00BFA5;font-size:0.76rem;font-weight:700;cursor:pointer" title="Click to stop microphone capture">● Mic Live · Stop</button>
+        <div class="shortcut-hint"><code>Space</code> Start/Stop · <code>1–6</code> Switch</div>
+        <div class="whisper">
+          100% free &amp; open source (MIT).<br />
+          On-device audio only · Zero tracking.<br />
+          Born in Boerne, TX with <a href="https://www.heartshomeacoustics.com/" target="_blank" rel="noopener noreferrer">Hearts' Home Acoustics</a>.
+        </div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <section class="panel active" id="panel-tuner"></section>
+      <section class="panel" id="panel-metronome"></section>
+      <section class="panel" id="panel-capo"></section>
+      <section class="panel" id="panel-chords"></section>
+      <section class="panel" id="panel-scales"></section>
+      <section class="panel" id="panel-theory"></section>
+    </main>
+  </div>
+
+  <div class="toast" id="gs-toast"></div>
+
+  <script src="./audio-engine.js"></script>
+  <script src="./music-theory.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
