@@ -199,7 +199,7 @@
           });
         }
         const st = preset.strings[activeIdx];
-        label = st.name;
+        label = preset.id === "standard" ? st.note : st.name;
         cents = 1200 * Math.log2(freq / T.midiToFreq(st.midi, a4));
       } else {
         const info = T.freqToNoteInfo(freq, a4, preset.preferFlats);
@@ -237,16 +237,17 @@
       }
       p.strings.forEach((st, idx) => {
         const f = T.midiToFreq(st.midi, a4);
+        const disp = p.id === "standard" ? st.note : st.name;
         stringsEl.append(el("button", {
           type: "button",
           class: "str-btn" + (lockedIdx === idx ? " active" : "") + (tunedSet.has(idx) ? " tuned" : ""),
-          title: `Hear ${st.name} (${f.toFixed(1)} Hz) & toggle target lock`,
+          title: `Hear ${disp} (${f.toFixed(1)} Hz) & toggle target lock`,
           onClick: () => {
             lockedIdx = lockedIdx === idx ? null : idx;
             playPluck(f, 1.5, 0.26);
             highlightStrings(lockedIdx);
           },
-        }, el("strong", {}, st.name), el("span", {}, `${f.toFixed(1)} Hz`)));
+        }, el("strong", {}, disp), el("span", {}, `${f.toFixed(1)} Hz`)));
       });
     }
 

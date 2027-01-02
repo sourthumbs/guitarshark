@@ -110,10 +110,37 @@ const hdRes = A.detectPitchYIN(hdBuf, 48000, { minFreq: 27, maxFreq: 2200 });
 assert.ok(hdRes.frequency > 0, "JS YIN failed on harmonic-dominant B0");
 assert.ok(centsErr(hdRes.frequency, 30.8677) < 2.0, `JS YIN octave error on harmonic-dominant B0: ${hdRes.frequency}`);
 
-// Guitar E2 & A4
-for (const target of [82.4069, 110.0, 329.6276, 440.0]) {
+// Guitar E2..E4 (clean + realistic G3/B3/E4 with 60Hz/120Hz hum, sympathetic E2/A2 ring, and strong 2nd harmonic)
+for (const target of [82.4069, 110.0, 146.8324, 195.9977, 246.9417, 329.6276, 440.0]) {
   const res = A.detectPitchYIN(synthWave(target, 48000, 4096), 48000, { minFreq: 27, maxFreq: 2200 });
   assert.ok(centsErr(res.frequency, target) < 1.0, `JS YIN error for ${target}: ${res.frequency}`);
 }
 
-console.log(`ALL GUITARSHARK TESTS PASSED! (14 tunings, ${verifiedChords} chord voicings, 44.1-192kHz & harmonic-dominant YIN DSP)`);
+// Sympathetic low E2/A2 ring + 60Hz hum behind G3, B3, high-E4
+for (const [label, target] of [["G3", 196.0], ["B3", 246.94], ["E4", 329.63]]) {
+  const buf = new Float32Array(4096);
+  for (let i = 0; i < 4096; i++) {
+    const t = i / 48000;
+    const env = Math.exp(-4 * t);
+    buf[i] = 0.005 + 0.006 * Math.sin(2 * Math.PI * 60 * t) + 0.002 * Math.sin(2 * Math.PI * 120 * t)
+      + 0.011 * Math.sin(2 * Math.PI * 82.41 * t) + 0.007 * Math.sin(2 * Math.PI * 110 * t)
+      + 0.025 * env * (Math.sin(2 * Math.PI * target * t) + 0.7 * Math.sin(2 * Math.PI * target * 2 * t) + 0.35 * Math.sin(2 * Math.PI * target * 3 * t));
+  }
+  const std = T.TUNINGS.standard;
+  const res = A.detectPitchYIN(buf, 48000, { minFreq: std.minFreq, maxFreq: std.maxFreq });
+  assert.ok(res.frequency > 0 && centsErr(res.frequency, target) < 15, `Treble ${label} failed under hum+sympathetic ring: ${res.frequency}`);
+}
+
+// Pure 60Hz AC mains hum must be rejected in Standard Guitar tuning
+{
+  const hum = new Float32Array(4096);
+  for (let i = 0; i < 4096; i++) {
+    const t = i / 48000;
+    hum[i] = 0.01 + 0.008 * Math.sin(2 * Math.PI * 60 * t) + 0.0015 * Math.sin(2 * Math.PI * 120 * t);
+  }
+  const std = T.TUNINGS.standard;
+  const res = A.detectPitchYIN(hum, 48000, { minFreq: std.minFreq, maxFreq: std.maxFreq });
+  assert.equal(res.frequency, 0, `Pure 60Hz hum falsely triggered at ${res.frequency} Hz`);
+}
+
+console.log(`ALL GUITARSHARK TESTS PASSED! (14 tunings, ${verifiedChords} chord voicings, 44.1-192kHz, treble G/B/E hum+sympathetic & bass B0 YIN DSP)`);
